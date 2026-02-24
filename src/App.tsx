@@ -54,6 +54,7 @@ import ReactMarkdown from 'react-markdown';
 import { User, KpiCategory, KpiRecord, AppStats } from './types';
 import { callGeminiAI } from './services/geminiService';
 import { exportKpiReport } from './services/exportDocx';
+import * as dataStore from './services/dataStore';
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -100,9 +101,10 @@ export default function App() {
   });
 
   useEffect(() => {
-    fetchMe();
-    fetchUsers();
-    fetchCategories();
+    // Load data from client-side store
+    setUser(dataStore.getMe());
+    setAllUsers(dataStore.getUsers());
+    setCategories(dataStore.getCategories());
 
     // Check API Key
     const storedKey = localStorage.getItem('geminiApiKey');
@@ -115,49 +117,18 @@ export default function App() {
 
   useEffect(() => {
     if (user) {
-      fetchRecords();
-      fetchStats();
+      refreshRecordsAndStats();
     }
   }, [user]);
 
-  const fetchMe = async () => {
-    const res = await fetch('/api/me');
-    const data = await res.json();
-    setUser(data);
-  };
-
-  const fetchUsers = async () => {
-    const res = await fetch('/api/users');
-    const data = await res.json();
-    setAllUsers(data);
-  };
-
-  const fetchCategories = async () => {
-    const res = await fetch('/api/categories');
-    const data = await res.json();
-    setCategories(data);
-  };
-
-  const fetchRecords = async () => {
+  const refreshRecordsAndStats = () => {
     if (!user) return;
-    const res = await fetch(`/api/records?lecturer_id=${user.id}&role=${user.role}&department=${user.department}`);
-    const data = await res.json();
-    setRecords(data);
+    setRecords(dataStore.getRecords(user.id, user.role, user.department));
+    setStats(dataStore.getStats());
   };
 
-  const fetchStats = async () => {
-    const res = await fetch('/api/stats');
-    const data = await res.json();
-    setStats(data);
-  };
-
-  const handleLoginAs = async (id: number) => {
-    const res = await fetch('/api/login-as', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id })
-    });
-    const data = await res.json();
+  const handleLoginAs = (id: number) => {
+    const data = dataStore.loginAs(id);
     setUser(data);
   };
 
@@ -216,53 +187,30 @@ export default function App() {
     }
   };
 
-  const handleCreateRecord = async (e: React.FormEvent) => {
+  const handleCreateRecord = (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
 
-    const res = await fetch('/api/records', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...formData, lecturer_id: user.id })
+    dataStore.createRecord({ ...formData, lecturer_id: user.id });
+    setIsModalOpen(false);
+    setFormData({
+      title: '',
+      category_id: '',
+      description: '',
+      evidence_url: '',
+      period_type: 'MONTH',
+      period_value: format(new Date(), 'yyyy-MM'),
+      score: 0
     });
-
-    if (res.ok) {
-      setIsModalOpen(false);
-      setFormData({
-        title: '',
-        category_id: '',
-        description: '',
-        evidence_url: '',
-        period_type: 'MONTH',
-        period_value: format(new Date(), 'yyyy-MM'),
-        score: 0
-      });
-      fetchRecords();
-      fetchStats();
-    }
+    refreshRecordsAndStats();
   };
 
-  const handleApprove = async (recordId: number, status: 'APPROVED' | 'REJECTED') => {
+  const handleApprove = (recordId: number, status: 'APPROVED' | 'REJECTED') => {
     if (!user) return;
     const level = user.role === 'DEPT_HEAD' ? 'DEPT' : 'FACULTY';
-    const comment = prompt('Nhập nhận xét (tùy chọn):') || '';
 
-    const res = await fetch('/api/approve', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        record_id: recordId,
-        approver_id: user.id,
-        level,
-        status,
-        comment
-      })
-    });
-
-    if (res.ok) {
-      fetchRecords();
-      fetchStats();
-    }
+    dataStore.approveRecord(recordId, user.id, level, status);
+    refreshRecordsAndStats();
   };
 
   const handleAiAsk = async () => {
