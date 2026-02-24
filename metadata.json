@@ -1,0 +1,9 @@
+{
+  "name": "EduKPI - Hệ thống Quản lý KPI Giảng viên",
+  "description": "Hệ thống quản lý KPI tập trung giúp giảng viên kê khai minh chứng, theo dõi tiến độ và phê duyệt phân cấp.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ]
+}
